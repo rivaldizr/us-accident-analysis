@@ -1,0 +1,305 @@
+name: bigdata-lab
+
+networks:
+  bigdata:
+    driver: bridge
+
+volumes:
+  namenode_data:
+  datanode_data:
+  datanode2_data:
+  kafka_data:
+  cassandra_data:
+  doris_fe_meta:
+  doris_be_storage:
+  superset_home:
+  jupyter_work:
+
+services:
+
+  # HDFS
+  namenode:
+    image: apache/hadoop:3.4
+    container_name: namenode
+    hostname: namenode
+    user: root
+    ports:
+      - "9870:9870"      # NameNode Web UI
+      - "9000:9000"      # HDFS RPC (fs.defaultFS)
+    volumes:
+      - namenode_data:/data/nn
+      - ./hadoop-config:/etc/hadoop/conf
+    environment:
+      - HADOOP_CONF_DIR=/etc/hadoop/conf
+      - ENSURE_NAMENODE_DIR=/data/nn
+    command:
+      - "/bin/bash"
+      - "-c"
+      - |
+        if [ ! -d /data/nn/current ]; then
+          hdfs namenode -format -nonInteractive -clusterId biglab
+        fi
+        hdfs namenode
+    networks:
+      - bigdata
+    mem_limit: 2g
+    restart: unless-stopped
+
+# DataNode HDFS
+  datanode:
+    image: apache/hadoop:3.4
+    container_name: datanode
+    hostname: datanode
+    user: root
+    depends_on:
+      - namenode
+    ports:
+      - "9864:9864"      # DataNode Web UI
+    volumes:
+      - datanode_data:/data/dn
+      - ./hadoop-config:/etc/hadoop/conf
+    environment:
+      - HADOOP_CONF_DIR=/etc/hadoop/conf
+    command: ["hdfs", "datanode"]
+    networks:
+      - bigdata
+    mem_limit: 2g
+    restart: unless-stopped
+
+  datanode2:
+    image: apache/hadoop:3.4
+    container_name: datanode2
+    hostname: datanode2
+    profiles: ["intro"]
+    user: root
+    depends_on:
+      - namenode
+    ports:
+      - "9865:9864"      # DataNode2 Web UI (9864 digunakan oleh datanode)
+    volumes:
+      - datanode2_data:/data/dn
+      - ./hadoop-config:/etc/hadoop/conf
+    environment:
+      - HADOOP_CONF_DIR=/etc/hadoop/conf
+    command: ["hdfs", "datanode"]
+    networks:
+      - bigdata
+    mem_limit: 1g
+    restart: unless-stopped
+
+  # Kafka (Lab 1-2)
+  kafka:
+    image: apache/kafka:4.1.2
+    container_name: kafka
+    hostname: kafka
+    profiles: ["streaming", "cassandra", "doris", "bi"]
+    ports:
+      - "9092:9092"      # PLAINTEXT (internal)
+      - "29092:29092"    # PLAINTEXT_HOST (for host-side clients)
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: 'broker,controller'
+      KAFKA_LISTENERS: 'PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093,PLAINTEXT_HOST://0.0.0.0:29092'
+      KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092'
+      KAFKA_CONTROLLER_LISTENER_NAMES: 'CONTROLLER'
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: 'CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT'
+      KAFKA_INTER_BROKER_LISTENER_NAME: 'PLAINTEXT'
+      KAFKA_CONTROLLER_QUORUM_VOTERS: '1@kafka:9093'
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true'
+      KAFKA_LOG_DIRS: '/var/lib/kafka/data'
+      CLUSTER_ID: '4L6g3nShT-eMCtK--X86sw'
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    networks:
+      - bigdata
+    mem_limit: 2g
+    restart: unless-stopped
+# Kafka (Lab 1-2)
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: kafka-ui
+    profiles: ["streaming", "cassandra", "doris", "bi"]
+    ports:
+      - "8090:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+      DYNAMIC_CONFIG_ENABLED: 'true'
+    depends_on:
+      - kafka
+    networks:
+      - bigdata
+    mem_limit: 512m
+    restart: unless-stopped
+ # Spark
+  spark-master:
+    image: apache/spark:3.5.9-scala2.12-java17-python3-ubuntu
+    container_name: spark-master
+    hostname: spark-master
+    profiles: ["streaming", "cassandra", "doris", "bi"]
+    ports:
+      - "8080:8080"      # Master Web UI
+      - "7077:7077"      # Master RPC
+    environment:
+      - SPARK_NO_DAEMONIZE=true
+    command:
+      - "/opt/spark/bin/spark-class"
+      - "org.apache.spark.deploy.master.Master"
+      - "--host"
+      - "spark-master"
+      - "--port"
+      - "7077"
+      - "--webui-port"
+      - "8080"
+    networks:
+      - bigdata
+    mem_limit: 2g
+    restart: unless-stopped
+
+  spark-worker:
+    image: apache/spark:3.5.9-scala2.12-java17-python3-ubuntu
+    container_name: spark-worker
+    hostname: spark-worker
+    profiles: ["streaming", "cassandra", "doris", "bi"]
+    depends_on:
+      - spark-master
+    ports:
+      - "8081:8081"      # Worker Web UI
+    environment:
+      - SPARK_NO_DAEMONIZE=true
+    command:
+      - "/opt/spark/bin/spark-class"
+      - "org.apache.spark.deploy.worker.Worker"
+      - "spark://spark-master:7077"
+      - "--webui-port"
+      - "8081"
+      - "--cores"
+      - "4"
+      - "--memory"
+      - "3G"
+    networks:
+      - bigdata
+    mem_limit: 4g
+    restart: unless-stopped
+# Jupyter Server (Seluruh Lab)
+  jupyter:
+    build:
+      context: ./jupyter
+    container_name: jupyter
+    ports:
+      - "8888:8888"
+    environment:
+      - JUPYTER_TOKEN=${JUPYTER_TOKEN:-changeme}
+      - GRANT_SUDO=yes
+      - PYSPARK_SUBMIT_ARGS=--master spark://spark-master:7077 --jars /opt/spark-connectors/*.jar pyspark-shell
+      - HADOOP_USER_NAME=labadmin
+    user: root
+    volumes:
+      - jupyter_work:/home/godiva/work
+      - ./notebooks:/home/godiva/notebooks
+      - ./kafka-producers:/home/godiva/kafka-producers
+    depends_on:
+      - namenode
+    networks:
+      - bigdata
+    mem_limit: 3g
+    restart: unless-stopped
+# Cassandra (Lab-3++, profile cassandra)
+  cassandra:
+    image: cassandra:5.0.8
+    container_name: cassandra
+    hostname: cassandra
+    profiles: ["cassandra", "doris", "bi"]
+    ports:
+      - "9042:9042"      # CQL native transport
+    environment:
+      - CASSANDRA_CLUSTER_NAME=BigDataLab
+      - CASSANDRA_DC=dc1
+      - CASSANDRA_ENDPOINT_SNITCH=GossipingPropertyFileSnitch
+      - CASSANDRA_NUM_TOKENS=16
+      - HEAP_NEWSIZE=200M
+      - MAX_HEAP_SIZE=1G
+    volumes:
+      - cassandra_data:/var/lib/cassandra
+    networks:
+      - bigdata
+    mem_limit: 4g
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "cqlsh -e 'describe keyspaces' > /dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+# Doris (Lab-4)
+  doris-fe:
+    image: apache/doris:fe-3.0.8
+    container_name: doris-fe
+    hostname: doris-fe
+    profiles: ["doris", "bi"]
+    ports:
+      - "8030:8030"      # FE HTTP (Doris built-in UI)
+      - "9030:9030"      # FE MySQL protocol (BI tools)
+    environment:
+      - FE_SERVERS=fe1:doris-fe:9010
+      - FE_ID=1
+    volumes:
+      - doris_fe_meta:/opt/apache-doris/fe/doris-meta
+    networks:
+      - bigdata
+    mem_limit: 4g
+    restart: unless-stopped
+
+  doris-be:
+    image: apache/doris:be-3.0.8
+    container_name: doris-be
+    hostname: doris-be
+    profiles: ["doris", "bi"]
+    depends_on:
+      - doris-fe
+    ports:
+      - "8040:8040"      # BE HTTP
+    environment:
+      - FE_SERVERS=fe1:doris-fe:9010
+      - BE_ADDR=doris-be:9050
+    volumes:
+      - doris_be_storage:/opt/apache-doris/be/storage
+    networks:
+      - bigdata
+    mem_limit: 6g
+    restart: unless-stopped
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+# Superset (Lab-4)
+  superset:
+    image: apache/superset:latest
+    container_name: superset
+    profiles: ["bi"]
+    ports:
+      - "8088:8088"
+    environment:
+      - SUPERSET_SECRET_KEY=${SUPERSET_SECRET_KEY:-changeme-in-env}
+    volumes:
+      - superset_home:/app/superset_home
+    depends_on:
+      - doris-fe
+    networks:
+      - bigdata
+    mem_limit: 2g
+    restart: unless-stopped
+    command:
+      - "/bin/bash"
+      - "-c"
+      - |
+        pip install mysqlclient && \
+        superset db upgrade && \
+        superset fab create-admin --username admin --firstname Admin --lastname User --email admin@lab.local --password ${SUPERSET_ADMIN_PASSWORD:-admin} && \
+        superset init && \
+        gunicorn --bind 0.0.0.0:8088 --workers 4 --timeout 120 'superset.app:create_app()'

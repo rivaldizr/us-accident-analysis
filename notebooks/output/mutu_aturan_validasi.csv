@@ -1,0 +1,14 @@
+kode,aturan,n_terdampak,tindakan,pct
+severity_invalid,Severity kosong / di luar 1-4,0,BUANG baris,0.0
+start_time_kosong,start_time kosong / tidak terbaca,0,BUANG baris,0.0
+state_kosong,State kosong,0,BUANG baris,0.0
+koordinat_invalid,Koordinat kosong / di luar wilayah AS,0,BUANG baris,0.0
+end_sebelum_start,end_time lebih awal dari start_time,0,durasi jadi NULL,0.0
+durasi_nol,Durasi 0 menit,0,durasi jadi NULL,0.0
+durasi_lebih_24j,Durasi > 24 jam (outlier),34981,durasi jadi NULL,0.453
+suhu_tak_wajar,Suhu < -60F atau > 135F,63,nilai jadi NULL,0.001
+humidity_invalid,Kelembapan di luar 0-100%,0,nilai jadi NULL,0.0
+tekanan_tak_wajar,Tekanan < 20 atau > 35 inHg,448,nilai jadi NULL,0.006
+angin_tak_wajar,Kecepatan angin > 200 mph,34,nilai jadi NULL,0.0
+visibilitas_tak_wajar,Visibilitas > 100 mil,15,nilai jadi NULL,0.0
+id_duplikat,ID ganda,0,BUANG duplikat,0.0
