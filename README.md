@@ -157,11 +157,11 @@ Fitur terpenting pada Random Forest: bulan, lampu lalu lintas, negara bagian, su
 
 | Bagian | Penanggung jawab |
 |---|---|
-| Pemrosesan | Rivaldi Rizky Taufani |
+| Pemrosesan | Azriel Kevin Alfarizqi |
 | Mutu Data | Muhammad Alif Mahbubi |
 | Pertanyaan dan Data | Muhammad Dafa Alvian Ramadhani |
 | Model | Iqbal Wahyufirmansyah |
-| Dashboard dan Temuan | Azriel Kevin Alfarizqi |
+| Dashboard dan Temuan | Rivaldi Rizky Taufani|
 
 ## Sumber data
 
