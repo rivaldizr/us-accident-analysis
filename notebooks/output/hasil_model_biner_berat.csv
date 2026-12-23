@@ -1,3 +1,5 @@
-model,pr_auc_berat,pr_auc_acak,roc_auc_berat
-Random Forest,0.271,0.1942,0.6139
-Logistic Regression,0.312,0.1942,0.6632
+skema,model,pr_auc_berat,pr_auc_acak,roc_auc_berat
+Statis,Random Forest,0.1438,0.1102,0.6097
+Statis,Logistic Regression,0.159,0.1102,0.6244
+Adaptif,Random Forest,0.228,0.1102,0.7078
+Adaptif,Logistic Regression,0.2371,0.1102,0.7083
